@@ -52,8 +52,10 @@ const mouth=new THREE.Mesh(new THREE.SphereGeometry(.28,12,8),new THREE.MeshStan
 const bubbles=[];const bubbleGeo=new THREE.SphereGeometry(.055,6,5);const bubbleMat=new THREE.MeshBasicMaterial({color:0xb5f4f2,transparent:true,opacity:.55});
 for(let i=0;i<24;i++){const b=new THREE.Mesh(bubbleGeo,bubbleMat);b.position.set((Math.random()-.5)*14,Math.random()*4-1,-Math.random()*90);scene.add(b);bubbles.push(b);}
 
+const FTMS_SERVICE = '00001826-0000-1000-8000-00805f9b34fb';
+const ROWING_DATA_CHAR = '00002ad1-0000-1000-8000-00805f9b34fb';
 let mode='menu', difficulty='easy', connected=false, device=null, rowingCharacteristic=null;
-let elapsed=0, gap=34, course=0, playerPower=0, currentSPM=0, maxPower=0, powerSum=0, powerSamples=0, boatSpeed=0, sharkSpeed=4.25, lastFrame=performance.now();
+let elapsed=0, gap=34, course=0, playerPower=0, currentSPM=0, targetWatts=0, targetSpm=0, strokeImpulse=0, lastStrokeCount=null, lastRawWatts=0, lastHudUpdate=0, maxPower=0, powerSum=0, powerSamples=0, boatSpeed=0, sharkSpeed=4.25, lastFrame=performance.now();
 let manualHold=false, manualPulse=0, countdown=3, countdownStart=0, lastNotify=0, gamePausedAt=0;
 const settings={easy:{sharkStart:3.95,sharkEnd:5.65,courseLength:4200},medium:{sharkStart:4.15,sharkEnd:6.05,courseLength:4500},hard:{sharkStart:4.45,sharkEnd:6.55,courseLength:4800}};
 const stageNames=['THE ESCAPE','THE PURSUIT','THE CHASE','THE DANGER ZONE','THE FINAL ESCAPE'];
@@ -61,12 +63,12 @@ const stagePower=[65,85,110,140,170];
 function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3200);}
 function setConnection(text,state=''){const el=$('connection');el.className='connection '+state;el.querySelector('span').textContent=text;}
 function showScreen(id){for(const el of document.querySelectorAll('.overlay'))el.classList.add('hidden');if(id)$(id).classList.remove('hidden');}
-function resetGame(){elapsed=0;gap=34;course=0;playerPower=0;currentSPM=0;maxPower=0;powerSum=0;powerSamples=0;boatSpeed=0;sharkSpeed=settings[difficulty].sharkStart;manualPulse=0;updateHud();}
+function resetGame(){elapsed=0;gap=34;course=0;playerPower=0;currentSPM=0;targetWatts=0;targetSpm=0;strokeImpulse=0;lastStrokeCount=null;lastRawWatts=0;maxPower=0;powerSum=0;powerSamples=0;boatSpeed=0;sharkSpeed=settings[difficulty].sharkStart;manualPulse=0;lastHudUpdate=0;updateHud(true);}
 function startCountdown(){resetGame();mode='countdown';countdown=3;countdownStart=performance.now();$('hud').hidden=false;$('rowButton').hidden=true;showScreen('countdownScreen');$('countdownNumber').textContent='3';}
 function beginGame(){mode='playing';elapsed=0;lastFrame=performance.now();showScreen(null);$('rowButton').hidden=connected;$('hud').hidden=false;$('bottomBar').style.display='flex';}
 function endGame(won){if(mode!=='playing')return;mode='ended';$('rowButton').hidden=true;showScreen('endScreen');$('endEyebrow').textContent=won?'MISSION COMPLETE':'RACE OVER';$('endTitle').textContent=won?'YOU ESCAPED!':'THE SHARK CAUGHT YOU!';$('endMessage').textContent=won?'You reached safety. Incredible rowing!':'The shark caught up before you reached the finish.';$('resultTime').textContent=formatTime(elapsed);$('resultPower').textContent=Math.round(maxPower)+' W';$('resultDistance').textContent=Math.round(course/settings[difficulty].courseLength*100)+'%';const key='sharkEscapeBest_'+difficulty;const old=Number(localStorage.getItem(key)||0);if(won&&(!old||elapsed<old)){localStorage.setItem(key,String(elapsed));toast('NEW PERSONAL BEST!');}}
 function formatTime(s){const n=Math.max(0,Math.floor(s));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
-function updateHud(){const progress=Math.min(1,course/settings[difficulty].courseLength);$('progressText').textContent=Math.round(progress*100)+'%';$('progressFill').style.width=(progress*100)+'%';$('elapsed').textContent=formatTime(elapsed);$('gap').innerHTML=Math.max(0,gap).toFixed(1)+' <em>m</em>';$('watts').innerHTML=Math.round(playerPower)+' <em>W</em>';$('spm').textContent=Math.round(currentSPM)+' SPM';$('speed').innerHTML=boatSpeed.toFixed(1)+' <em>m/s</em>';$('stage').textContent='STAGE '+(Math.min(5,Math.floor(elapsed/180)+1))+' · '+stageNames[Math.min(4,Math.floor(elapsed/180))];$('threatFill').style.width=Math.max(0,Math.min(100,(1-gap/36)*100))+'%';$('threatFill').style.background=gap<10?'#ff5c58':gap<20?'#ffbd57':'#57e0d0';const alert=$('alert');alert.classList.toggle('show',gap<18);alert.textContent=gap<8?'DANGER — ROW HARDER!':gap<18?'THE SHARK IS CLOSING IN':'THE SHARK IS FOLLOWING YOU';}
+function updateHud(force=false){const stamp=performance.now();if(!force&&stamp-lastHudUpdate<1000/15)return;lastHudUpdate=stamp;const progress=Math.min(1,course/settings[difficulty].courseLength);$('progressText').textContent=Math.round(progress*100)+'%';$('progressFill').style.width=(progress*100)+'%';$('elapsed').textContent=formatTime(elapsed);$('gap').innerHTML=Math.max(0,gap).toFixed(1)+' <em>m</em>';$('watts').innerHTML=Math.round(playerPower)+' <em>W</em>';$('spm').textContent=Math.round(currentSPM)+' SPM';$('speed').innerHTML=boatSpeed.toFixed(1)+' <em>m/s</em>';$('stage').textContent='STAGE '+(Math.min(5,Math.floor(elapsed/180)+1))+' · '+stageNames[Math.min(4,Math.floor(elapsed/180))];$('threatFill').style.width=Math.max(0,Math.min(100,(1-gap/36)*100))+'%';$('threatFill').style.background=gap<10?'#ff5c58':gap<20?'#ffbd57':'#57e0d0';const alert=$('alert');alert.classList.toggle('show',gap<18);alert.textContent=gap<8?'DANGER — ROW HARDER!':gap<18?'THE SHARK IS CLOSING IN':'THE SHARK IS FOLLOWING YOU';}
 
 // FTMS Indoor Rowing Data parser. The standard characteristic is 0x2AD1.
 // Some Q1S firmware/app combinations may expose a different service; diagnostics report what is found.
@@ -88,11 +90,81 @@ function parseIndoorRowingData(value){
   if(has(7)&&i+2<=d.byteLength){out.resistance=d.getInt16(i,true);i+=2;}
   return out;
 }
-async function connectMerach(){if(connected){startCountdown();return;}if(!navigator.bluetooth){toast('Bluetooth is not available in this browser. Use manual play or try Bluefy.');return;}try{toast('Searching for your Merach Q1S…');device=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MRK-Q1S-'},{namePrefix:'MRK-CRYDN-'},{services:[0x1826]}],optionalServices:[0x1826,0x180d,0x1818]});device.addEventListener('gattserverdisconnected',onDisconnect);const server=await device.gatt.connect();let service;try{service=await server.getPrimaryService(0x1826);}catch(e){throw new Error('Fitness Machine Service (FTMS) not found. Check the Q1S model/firmware and try again.');}const chars=await service.getCharacteristics();const info=chars.map(c=>c.uuid).join(', ');console.info('Q1S FTMS characteristics:',info);rowingCharacteristic=await service.getCharacteristic(0x2ad1);await rowingCharacteristic.startNotifications();rowingCharacteristic.addEventListener('characteristicvaluechanged',onRowingData);connected=true;setConnection('MERACH CONNECTED','connected');$('connectBtn').textContent='START RACE · MERACH CONNECTED ✓';$('deviceNote').textContent='Live rowing data connected. Tap START RACE when ready.';$('inputMode').textContent='LIVE MERACH Q1S DATA';$('rowButton').hidden=true;toast('Connected to '+device.name+'. Pull the handle to test live data.');}catch(err){console.error(err);setConnection('NOT CONNECTED','error');$('deviceNote').textContent=err.message||'Bluetooth connection was not completed.';toast(err.message||'Could not connect. Wake the rower and try again.');}}
-function onRowingData(event){const now=performance.now();lastNotify=now;const data=parseIndoorRowingData(event.target.value);if(!data)return;if(Number.isFinite(data.spm))currentSPM=data.spm;if(Number.isFinite(data.power))playerPower=Math.max(0,data.power);else if(Number.isFinite(data.spm)){// Q1S fallback: estimate effort from cadence only when power is not transmitted.
- playerPower=Math.max(0,Math.min(240,Math.pow(data.spm/30,2)*105));}
- if(Number.isFinite(data.speed)&&data.speed>0)boatSpeed=data.speed;maxPower=Math.max(maxPower,playerPower);powerSum+=playerPower;powerSamples++;if(mode==='playing'){} }
-function onDisconnect(){connected=false;rowingCharacteristic=null;setConnection('DISCONNECTED','error');$('inputMode').textContent='BLUETOOTH DISCONNECTED';if(mode==='playing'){mode='paused';gamePausedAt=performance.now();$('rowButton').hidden=true;showScreen('pauseScreen');toast('Rower disconnected. Reconnect before continuing.');}else toast('Merach disconnected.');}
+async function requestMerachDevice(){
+  // Bluefy can be stricter than desktop browsers when parsing requestDevice options.
+  // Try the broad allow-list form first, then retry with a service filter if the payload is rejected.
+  try {
+    return await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [FTMS_SERVICE]
+    });
+  } catch (err) {
+    const message = String(err?.message || '').toLowerCase();
+    const payloadRejected = err?.name === 'TypeError' || message.includes('payload') || message.includes('parse');
+    if (!payloadRejected) throw err;
+    console.warn('Bluefy rejected acceptAllDevices request; retrying with FTMS service filter.', err);
+    return await navigator.bluetooth.requestDevice({
+      filters: [{ services: [FTMS_SERVICE] }]
+    });
+  }
+}
+async function connectMerach(){
+  if(connected){startCountdown();return;}
+  if(!navigator.bluetooth){toast('Bluetooth is not available in this browser. Use manual play or try Bluefy.');return;}
+  try{
+    toast('Searching for your Merach Q1S…');
+    device=await requestMerachDevice();
+    device.addEventListener('gattserverdisconnected',onDisconnect);
+    const server=await device.gatt.connect();
+    let service;
+    try{service=await server.getPrimaryService(FTMS_SERVICE);}
+    catch(e){throw new Error('Fitness Machine Service (FTMS) not found. Check that the Q1S is awake and try again.');}
+    const chars=await service.getCharacteristics();
+    console.info('Q1S FTMS characteristics:',chars.map(c=>c.uuid).join(', '));
+    rowingCharacteristic=await service.getCharacteristic(ROWING_DATA_CHAR);
+    rowingCharacteristic.addEventListener('characteristicvaluechanged',onRowingData);
+    await rowingCharacteristic.startNotifications();
+    connected=true;
+    lastNotify=performance.now();
+    setConnection('MERACH CONNECTED','connected');
+    $('connectBtn').textContent='START RACE · MERACH CONNECTED ✓';
+    $('deviceNote').textContent='Live rowing data connected. Pull the handle to test live data.';
+    $('inputMode').textContent='LIVE MERACH Q1S DATA';
+    $('rowButton').hidden=true;
+    toast('Connected to '+(device.name||'Merach Q1S')+'. Pull the handle to test live data.');
+  }catch(err){
+    console.error('Merach Q1S Bluetooth connection failed:',err);
+    connected=false;
+    setConnection('NOT CONNECTED','error');
+    $('deviceNote').textContent=err.message||'Bluetooth connection was not completed.';
+    toast(err.message||'Could not connect. Wake the rower and try again.');
+  }
+}
+function onRowingData(event){
+  const now=performance.now();
+  lastNotify=now;
+  const data=parseIndoorRowingData(event.target.value);
+  if(!data)return;
+  if(Number.isFinite(data.spm))targetSpm=Math.max(0,data.spm);
+  let incomingWatts;
+  if(Number.isFinite(data.power))incomingWatts=Math.max(0,data.power);
+  else if(Number.isFinite(data.spm)){
+    // Q1S fallback: estimate effort from cadence only when power is not transmitted.
+    incomingWatts=Math.max(0,Math.min(240,Math.pow(data.spm/30,2)*105));
+  }
+  if(Number.isFinite(incomingWatts)){
+    if(incomingWatts-lastRawWatts>=15)strokeImpulse=1.0;
+    lastRawWatts=incomingWatts;
+    targetWatts=incomingWatts;
+  }
+  if(Number.isFinite(data.strokeCount)){
+    if(lastStrokeCount!==null&&data.strokeCount>lastStrokeCount)strokeImpulse=1.0;
+    lastStrokeCount=data.strokeCount;
+  }
+  if(Number.isFinite(data.speed)&&data.speed>0)boatSpeed=data.speed;
+  maxPower=Math.max(maxPower,targetWatts);
+}
+function onDisconnect(){connected=false;rowingCharacteristic=null;targetWatts=0;targetSpm=0;setConnection('DISCONNECTED','error');$('inputMode').textContent='BLUETOOTH DISCONNECTED';if(mode==='playing'){mode='paused';gamePausedAt=performance.now();$('rowButton').hidden=true;showScreen('pauseScreen');toast('Rower disconnected. Reconnect before continuing.');}else toast('Merach disconnected.');}
 
 $('connectBtn').addEventListener('click',connectMerach);
 $('startManual').addEventListener('click',()=>{connected=false;setConnection('MANUAL MODE');$('inputMode').textContent='TAP OR HOLD TO ROW';startCountdown();});
@@ -107,8 +179,8 @@ const rowButton=$('rowButton');let rowPressAt=0;function pressRow(e){e.preventDe
 function updateGame(dt){if(mode!=='playing')return;elapsed+=dt;if(elapsed>=900){elapsed=900;course=settings[difficulty].courseLength;endGame(true);return;}
  const p=Math.min(1,elapsed/900);const stage=Math.min(4,Math.floor(elapsed/180));const cfg=settings[difficulty];const target=stagePower[stage]+(difficulty==='easy'?-15:difficulty==='hard'?25:0);
  if(!connected){if(manualHold){manualPulse=Math.min(1,manualPulse+dt*3.8);currentSPM=24+manualPulse*12;playerPower=target+manualPulse*55;}else{manualPulse=Math.max(0,manualPulse-dt*1.8);currentSPM=manualPulse*24;playerPower=manualPulse*target*.8;}}
- else if(performance.now()-lastNotify>1800){playerPower=0;currentSPM=0;}
- const targetBoatSpeed=3.15+Math.min(3.35,playerPower*.016);boatSpeed+=(targetBoatSpeed-boatSpeed)*(1-Math.exp(-dt*2.2));
+ else if(performance.now()-lastNotify>1800){targetWatts=0;targetSpm=0;}
+ const targetBoatSpeed=3.15+Math.min(3.35,playerPower*.016)+strokeImpulse*.85;boatSpeed+=(targetBoatSpeed-boatSpeed)*(1-Math.exp(-dt*2.2));
  const ramp=Math.pow(p,.78);sharkSpeed=cfg.sharkStart+(cfg.sharkEnd-cfg.sharkStart)*ramp;
  const gapChange=(boatSpeed-sharkSpeed)*dt;gap=Math.max(0,Math.min(65,gap+gapChange));
  course+=Math.max(0,boatSpeed)*dt;
@@ -122,12 +194,14 @@ function updateGame(dt){if(mode!=='playing')return;elapsed+=dt;if(elapsed>=900){
 }
 
 function animate(now){requestAnimationFrame(animate);const dt=Math.min(.05,(now-lastFrame)/1000);lastFrame=now;
+ if(connected){const lerpFactor=Math.min(1,dt*10);playerPower+=(targetWatts-playerPower)*lerpFactor;currentSPM+=(targetSpm-currentSPM)*lerpFactor;}
+ strokeImpulse*=Math.exp(-dt*4.5);
  if(mode==='countdown'){const passed=(now-countdownStart)/1000;const n=3-Math.floor(passed);if(n!==countdown){countdown=n;if(n>0)$('countdownNumber').textContent=String(n);else beginGame();}}
  updateGame(dt);
  const t=now*.001;
  for(let i=0;i<wavePositions.count;i++){const x=wavePositions.getX(i),z=wavePositions.getZ(i);wavePositions.setY(i,baseY[i]+Math.sin(x*.09+t*1.2)*.18+Math.cos(z*.075-t*.8)*.13); }wavePositions.needsUpdate=true;oceanGeo.computeVertexNormals();
  boat.position.set(Math.sin(t*.55)*.28,Math.sin(t*2.4)*.08,0);boat.rotation.z=Math.sin(t*1.7)*.018;boat.rotation.x=Math.sin(t*1.1)*.018;
- const rowing=mode==='playing'?(connected?Math.min(1,playerPower/190):manualPulse):0;oars.forEach((o,i)=>{o.rotation.z=(i===0?1:-1)*(.08+Math.sin(t*8)*.24*rowing);});
+ const rowing=mode==='playing'?(connected?Math.max(Math.min(1,playerPower/190),strokeImpulse):manualPulse):0;oars.forEach((o,i)=>{o.rotation.z=(i===0?1:-1)*(.08+Math.sin(t*8)*.24*rowing);});
  const sharkGapWorld=Math.max(5,Math.min(52,gap*.75+3));shark.position.set(Math.sin(t*.8)*.45,.1+Math.sin(t*2.2)*.16,Math.min(14,sharkGapWorld*.35));shark.rotation.y=Math.sin(t*.7)*.08;tail.rotation.y=Math.sin(t*3.3)*.32;
  bubbles.forEach((b,i)=>{b.position.z+=dt*(1.5+(i%4)*.3);b.position.y+=Math.sin(t+i)*.002;if(b.position.z>18){b.position.z=-100-Math.random()*30;b.position.x=(Math.random()-.5)*20;}});
  camera.position.x+=(boat.position.x*.45-camera.position.x)*.025;camera.position.y+=(7.2+Math.sin(t*1.2)*.12-camera.position.y)*.025;camera.position.z+=(16-camera.position.z)*.025;camera.lookAt(0,1.2,-15);
@@ -138,4 +212,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 window.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='playing'){mode='paused';gamePausedAt=performance.now();$('rowButton').hidden=true;showScreen('pauseScreen');}});
 
 // Initial state
-$('hud').hidden=true;$('rowButton').hidden=true;setConnection('MANUAL MODE');updateHud();
+$('hud').hidden=true;$('rowButton').hidden=true;setConnection('MANUAL MODE');updateHud(true);
