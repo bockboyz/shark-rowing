@@ -62,8 +62,13 @@ const scenery=[], reeds=[], buoys=[], birds=[];
 const backdropTexture=new THREE.TextureLoader().load('./alpine-backdrop.jpg');
 backdropTexture.colorSpace=THREE.SRGBColorSpace;
 backdropTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
-const backdrop=new THREE.Mesh(new THREE.PlaneGeometry(470,140),new THREE.MeshBasicMaterial({map:backdropTexture,depthWrite:false,fog:false}));
-backdrop.position.set(0,54,-335);scene.add(backdrop);
+// The old panorama plane sat above the camera's downward viewing angle.
+// Put the 16:9 panorama in the actual sightline so it is visible behind the lake.
+const backdropMaterial=new THREE.MeshBasicMaterial({map:backdropTexture,depthWrite:false,depthTest:false,fog:false});
+const backdrop=new THREE.Mesh(new THREE.PlaneGeometry(470,264),backdropMaterial);
+backdrop.position.set(0,-41.5,-260);
+backdrop.renderOrder=-10;
+scene.add(backdrop);
 // A few low shoreline silhouettes soften the photographic horizon without geometric mountain blobs.
 const shoreMat=mat(0x263f34,1);
 for(const side of [-1,1]){
