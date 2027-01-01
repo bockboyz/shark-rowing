@@ -31,3 +31,50 @@
 .choice,.primary,.row-control{box-shadow:0 8px 30px rgba(0,20,32,.22)}
 .alert{box-shadow:0 5px 22px rgba(0,0,0,.2);backdrop-filter:blur(10px)}
 @media(max-width:650px){.hud{top:74px}.race-card{padding:10px 12px}.metric{padding:8px 7px}.data-status{max-width:calc(100vw - 24px);font-size:7px}.brand small{font-size:7px}}
+
+
+/* REVISION: compact HUD to restore landscape visibility on tablet and desktop */
+.hud{max-width:520px;gap:7px;top:82px;left:clamp(12px,2vw,24px)}
+.race-card{max-width:390px;padding:9px 12px;border-radius:10px}
+.race-top{font-size:8px;letter-spacing:1.1px}.race-top strong{font-size:12px}
+.progress-track{height:5px;margin:6px 0 5px}.race-bottom{font-size:9px}
+.metrics{max-width:470px;gap:7px}
+.metric{padding:8px 10px;border-radius:9px}
+.metric small{font-size:7px;letter-spacing:1px}
+.metric strong{font-size:clamp(21px,2.5vw,29px);margin:2px 0}
+.metric em{font-size:10px}.metric>span{font-size:7px}
+.threat{height:3px;margin-top:4px}.alert{font-size:8px;padding:6px 9px}.data-status{font-size:8px;padding:5px 8px;max-width:470px;margin-top:3px}
+@media(max-width:650px){.hud{top:70px;left:9px;right:9px;max-width:calc(100vw - 18px);gap:5px}.race-card{max-width:310px;padding:7px 9px}.race-top{font-size:7px}.race-top strong{font-size:11px}.race-bottom{font-size:8px}.metrics{gap:4px;max-width:100%}.metric{padding:6px 6px;border-radius:8px}.metric small{font-size:6px;letter-spacing:.5px}.metric strong{font-size:clamp(18px,5vw,23px)}.metric em{font-size:9px}.metric>span{font-size:6px}.data-status{font-size:6.5px;max-width:calc(100vw - 18px);padding:4px 6px}.alert{font-size:7px;padding:5px 7px}}
+
+
+/* FINAL REVISION: smaller, less obstructive telemetry; more open alpine landscape. */
+.hud{max-width:455px;gap:6px;top:76px;left:clamp(10px,1.6vw,20px);right:auto}
+.race-card{max-width:330px;padding:7px 10px;background:rgba(3,31,45,.60)}
+.metrics{max-width:430px;gap:5px}
+.metric{padding:6px 8px;background:rgba(3,31,45,.58);backdrop-filter:blur(9px)}
+.metric small{font-size:6px;letter-spacing:.65px}
+.metric strong{font-size:clamp(18px,2vw,24px);margin:1px 0}
+.metric em{font-size:9px}.metric>span{font-size:6px;letter-spacing:.45px}
+.data-status{font-size:7px;padding:4px 7px;max-width:430px;background:rgba(2,24,37,.55)}
+.alert{font-size:7px;padding:5px 8px}
+@media(max-width:650px){.hud{top:66px;left:8px;right:8px;max-width:calc(100vw - 16px)}.race-card{max-width:265px;padding:6px 8px}.metrics{gap:4px}.metric{padding:5px 5px}.metric strong{font-size:clamp(16px,4.2vw,20px)}.metric small{font-size:5.5px}.metric>span{font-size:5.5px}.data-status{font-size:6px;max-width:calc(100vw - 16px)}}
+
+
+/* CINEMATIC SHARK ATTACK: full-screen jaws, teeth and blackout transition */
+.jumpscare{position:absolute;inset:0;z-index:50;display:none;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#123444 0%,#03111b 68%,#000 100%);pointer-events:none}
+.jumpscare.active{display:grid;place-items:center}
+.jumpscare-flash{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,rgba(120,220,230,.22),transparent 58%);opacity:0;transition:opacity .22s}
+.jaws{position:absolute;width:min(135vw,145vh);height:min(135vw,145vh);max-width:none;aspect-ratio:1;transform:scale(.055) rotate(-5deg);opacity:0;filter:drop-shadow(0 0 35px rgba(230,30,45,.55));transition:transform 1.22s cubic-bezier(.12,.72,.14,1),opacity .18s}
+.jaws svg{width:100%;height:100%;display:block}
+.jumpscare.bite .jaws{transform:scale(1.65) rotate(0deg);opacity:1}
+.jumpscare.bite .jumpscare-flash{opacity:1}
+.jumpscare-caption{position:absolute;z-index:2;top:10%;left:0;right:0;text-align:center;font-family:'Barlow Condensed',Impact,sans-serif;font-size:clamp(36px,9vw,100px);font-weight:900;letter-spacing:.12em;color:#fff;text-shadow:0 4px 24px #000;opacity:0;transform:scale(.7);transition:opacity .2s .45s,transform .35s .45s}
+.jumpscare.bite .jumpscare-caption{opacity:1;transform:scale(1)}
+.blackout{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .72s ease}
+.jumpscare.blackout-now .blackout{opacity:1}
+.jumpscare.blackout-now .jaws,.jumpscare.blackout-now .jumpscare-caption{opacity:0}
+@media(prefers-reduced-motion:reduce){.jaws,.jumpscare-caption,.blackout,.jumpscare-flash{transition-duration:.12s}}
+
+/* GOLDEN-HOUR ALPINE LAKE PALETTE */
+#game-root{background:linear-gradient(180deg,#7799a6 0%,#d8c5a3 38%,#315d5a 100%)}
+.vignette{background:radial-gradient(ellipse at 52% 42%,transparent 30%,rgba(25,29,24,.12) 72%,rgba(10,20,22,.40) 100%),linear-gradient(180deg,rgba(35,40,42,.12),transparent 30%,transparent 70%,rgba(8,22,23,.28))}

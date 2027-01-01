@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#061b2a" />
-  <meta name="description" content="Shark Escape 3D — a 15-minute rowing adventure." />
+  <meta name="description" content="Shark Escape 3D — a golden-hour alpine lake rowing adventure." />
   <title>Shark Escape 3D</title>
 </head>
 <body>
   <div id="game-root">
-    <canvas id="scene" aria-label="3D ocean rowing game"></canvas>
+    <canvas id="scene" aria-label="3D alpine lake rowing game"></canvas>
     <div class="vignette"></div>
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">≈</span><span>SHARK <b>ESCAPE</b><small>15 MINUTE ROWING CHALLENGE</small></span></div>
+      <div class="brand"><span class="brand-mark">≈</span><span>SHARK <b>ESCAPE</b><small>ALPINE LAKE ROWING CHALLENGE</small></span></div>
       <div class="connection" id="connection"><i></i><span>MANUAL MODE</span></div>
     </header>
     <main>
@@ -32,10 +32,10 @@
       </section>
       <section class="overlay" id="startScreen">
         <div class="hero-copy">
-          <div class="eyebrow">A 15-MINUTE RACE FOR SURVIVAL</div>
+          <div class="eyebrow">A HARDER DISTANCE RACE FOR SURVIVAL</div>
           <h1>OUTROW<br/><span>THE SHARK.</span></h1>
-          <p>One waterway. One hungry shark. Fifteen minutes to reach safety.</p>
-          <div class="difficulty"><button class="choice active" data-level="easy">EASY</button><button class="choice" data-level="medium">MEDIUM</button><button class="choice" data-level="hard">HARD</button></div>
+          <p>One alpine lake. One hungry shark. Row hard and reach safety.</p>
+          <div class="difficulty"><button class="choice" data-level="easy">EASY</button><button class="choice active" data-level="medium">MEDIUM</button><button class="choice" data-level="hard">HARD</button></div>
           <button class="primary" id="connectBtn">CONNECT MERACH Q1S <span>↗</span></button>
           <div class="sub-actions"><button id="startManual" class="text-button">PLAY WITHOUT BLUETOOTH</button><button id="howBtn" class="text-button">HOW TO PLAY</button></div>
           <p class="device-note" id="deviceNote">For Bluetooth: wake the rower, then connect. Manual play is always available.</p>
@@ -47,8 +47,29 @@
     </main>
     <footer class="bottom-bar" id="bottomBar"><span>ROW TO MOVE</span><button id="pauseBtn" aria-label="Pause game">Ⅱ</button><span id="inputMode">TAP OR HOLD TO ROW</span></footer>
     <button class="row-control" id="rowButton" hidden><span>ROW</span><small>PRESS & HOLD</small></button>
+    <div class="jumpscare" id="jumpscare" aria-hidden="true">
+      <div class="jumpscare-flash"></div>
+      <div class="jaws" aria-hidden="true">
+        <svg viewBox="0 0 1000 1000" role="presentation" focusable="false">
+          <defs>
+            <radialGradient id="jawGum" cx="50%" cy="48%" r="62%"><stop offset="0" stop-color="#f36b68"/><stop offset=".72" stop-color="#9b1c2b"/><stop offset="1" stop-color="#260912"/></radialGradient>
+            <radialGradient id="throat" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#05070b"/><stop offset=".72" stop-color="#10060b"/><stop offset="1" stop-color="#350b14"/></radialGradient>
+            <filter id="toothGlow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+          <path d="M35 500 Q90 80 500 45 Q910 80 965 500 Q910 920 500 955 Q90 920 35 500Z" fill="url(#jawGum)" stroke="#16070d" stroke-width="35"/>
+          <path d="M100 500 Q170 185 500 155 Q830 185 900 500 Q830 815 500 845 Q170 815 100 500Z" fill="url(#throat)" stroke="#e34d52" stroke-width="18"/>
+          <g fill="#fff8e8" stroke="#c9c4b8" stroke-width="5" filter="url(#toothGlow)">
+            <path d="M115 235 L190 255 L160 440Z"/><path d="M210 175 L285 205 L250 405Z"/><path d="M315 135 L385 165 L355 385Z"/><path d="M425 120 L495 145 L475 385Z"/><path d="M535 125 L605 145 L625 385Z"/><path d="M645 150 L715 180 L750 405Z"/><path d="M755 195 L825 235 L845 440Z"/>
+            <path d="M145 765 L215 735 L185 560Z"/><path d="M250 825 L320 795 L295 590Z"/><path d="M365 860 L435 835 L420 615Z"/><path d="M485 875 L555 850 L555 625Z"/><path d="M605 850 L675 820 L690 605Z"/><path d="M720 805 L790 770 L815 565Z"/><path d="M820 745 L885 705 L865 550Z"/>
+          </g>
+          <path d="M230 505 Q500 390 770 505 Q500 625 230 505Z" fill="#390b15" opacity=".9"/>
+        </svg>
+      </div>
+      <div class="jumpscare-caption">CAUGHT!</div>
+      <div class="blackout"></div>
+    </div>
     <div class="toast" id="toast" role="status"></div>
-    <div class="modal hidden" id="howModal"><div class="modal-card"><button class="close" id="closeHow">×</button><div class="eyebrow">YOUR MISSION</div><h2>HOW TO PLAY</h2><p>Reach the finish line in 15 minutes. The shark gets faster as the race goes on, so keep increasing your effort.</p><ul><li><b>With your Merach Q1S:</b> connect before starting. Your rowing data drives the boat.</li><li><b>Without Bluetooth:</b> tap or hold the ROW button to build speed.</li><li><b>Watch the gap:</b> if the shark gets too close, row harder.</li><li><b>Reach 100%:</b> finish the course before the shark catches you.</li></ul><p class="fineprint">This is a family game, not a medical or fitness measurement device. Take breaks and row at a comfortable, safe effort.</p></div></div>
+    <div class="modal hidden" id="howModal"><div class="modal-card"><button class="close" id="closeHow">×</button><div class="eyebrow">YOUR MISSION</div><h2>HOW TO PLAY</h2><p>Reach the end of the river. Fifteen minutes is the target average; row harder to finish sooner. The shark closes in if you ease off.</p><ul><li><b>With your Merach Q1S:</b> connect before starting. Your rowing data drives the boat.</li><li><b>Without Bluetooth:</b> tap or hold the ROW button to build speed.</li><li><b>Watch the gap:</b> if the shark gets too close, row harder.</li><li><b>Reach 100%:</b> finish the course before the shark catches you.</li></ul><p class="fineprint">This is a family game, not a medical or fitness measurement device. Take breaks and row at a comfortable, safe effort.</p></div></div>
   </div>
   <script type="module" src="./main.js"></script>
 </body>
