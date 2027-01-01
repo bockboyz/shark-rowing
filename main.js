@@ -11,8 +11,8 @@ const horizonColor = new THREE.Color(0xd8c5a3);
 scene.background = horizonColor;
 scene.fog = new THREE.FogExp2(0xd5c3a2, mobileLite ? 0.00135 : 0.00108);
 const camera = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.1, 700);
-camera.position.set(0, 8.1, 22.5);
-camera.lookAt(0, 1.8, -37);
+camera.position.set(0, 16.0, 38.0);
+camera.lookAt(0, 5.2, -18);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobileLite, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, mobileLite ? 1.15 : 1.55));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -57,105 +57,65 @@ for (const side of [-1,1]) {
   grass.position.set(side*82, .08, -190); scene.add(grass);
 }
 
-// Layered rounded alpine ridges: overlapping smooth silhouettes soften into the mist.
-const ridgeMats=[mat(0x87918a,1),mat(0x6f817c,1),mat(0x526d69,1)];
-for(let layer=0;layer<3;layer++){
-  const z=-285-layer*34, count=17;
-  for(let i=0;i<count;i++){
-    const x=-145+i*18+(Math.random()-.5)*8, h=16+Math.random()*25-layer*3, w=17+Math.random()*12;
-    const ridge=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),ridgeMats[layer]);
-    ridge.scale.set(w,h*.72,13+Math.random()*8); ridge.position.set(x,h*.45-1,z+(Math.random()-.5)*12); scene.add(ridge);
+// Photographic alpine environment backdrop. The live shader supplies the foreground lake.
+const scenery=[], reeds=[], buoys=[], birds=[];
+const backdropTexture=new THREE.TextureLoader().load('./alpine-backdrop.jpg');
+backdropTexture.colorSpace=THREE.SRGBColorSpace;
+backdropTexture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+const backdrop=new THREE.Mesh(new THREE.PlaneGeometry(470,140),new THREE.MeshBasicMaterial({map:backdropTexture,depthWrite:false,fog:false}));
+backdrop.position.set(0,54,-335);scene.add(backdrop);
+// A few low shoreline silhouettes soften the photographic horizon without geometric mountain blobs.
+const shoreMat=mat(0x263f34,1);
+for(const side of [-1,1]){
+  const bank=new THREE.Mesh(new THREE.BoxGeometry(24,2.4,470),shoreMat);
+  bank.position.set(side*83,-.1,-190);scene.add(bank);
+}
+
+// Detailed cruise ship model: layered hull, promenade decks, bridge, glazing, balconies and lifeboats.
+const boat=new THREE.Group();scene.add(boat);
+const hullNavy=mat(0x102b43,.32,.48), hullWhite=mat(0xe7e9e6,.34,.18), deckMat=mat(0xc9c9c1,.72), glassMat=new THREE.MeshPhysicalMaterial({color:0x8eb8c3,metalness:.42,roughness:.16,transparent:true,opacity:.82,clearcoat:1}), railMat=mat(0xb8c3c4,.3,.72), redMat=mat(0xb8322a,.48,.15), darkMat=mat(0x1b2930,.55,.15), warmWindow=new THREE.MeshStandardMaterial({color:0xffd28a,emissive:0x6c3e12,emissiveIntensity:.28,roughness:.35});
+function shipBox(w,h,d,material,x,y,z,group=boat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;group.add(m);return m;}
+// Long tapered hull using a bevelled-looking sequence of hull sections.
+shipBox(7.8,2.5,25,hullNavy,0,1.1,-2);
+shipBox(7.2,.7,27,hullWhite,0,2.25,-2.1);
+const bow=new THREE.Mesh(new THREE.ConeGeometry(4.0,7.5,4),hullNavy);bow.rotation.x=Math.PI/2;bow.rotation.z=Math.PI/4;bow.scale.set(1,.58,1);bow.position.set(0,1.15,-17.3);bow.castShadow=true;boat.add(bow);
+shipBox(7.1,.5,23,deckMat,0,2.75,-1.6);
+// Four stepped passenger decks.
+const deckLevels=[{w:6.7,h:1.35,d:18,y:3.55,z:-1.4},{w:6.0,h:1.25,d:15.5,y:4.85,z:-2.1},{w:5.2,h:1.15,d:12.5,y:6.05,z:-3.0},{w:4.3,h:1.0,d:8.2,y:7.15,z:-5.1}];
+for(const L of deckLevels){shipBox(L.w,L.h,L.d,hullWhite,0,L.y,L.z);shipBox(L.w+.12,.12,L.d+.12,deckMat,0,L.y+L.h/2,L.z);}
+// Continuous cabin window bands with mullions and balcony rails.
+for(let level=0;level<3;level++){
+ const L=deckLevels[level], yy=L.y+.12, half=L.w/2;
+ for(const side of [-1,1]){
+  shipBox(.045,.68,L.d*.88,railMat,side*(half+.035),yy+.08,L.z);
+  for(let i=0;i<Math.floor(L.d/1.05);i++){
+   const zz=L.z-L.d*.40+i*.98;
+   shipBox(.035,.42,.58,glassMat,side*(half+.055),yy,zz);
+   shipBox(.05,.07,.64,railMat,side*(half+.065),yy-.24,zz);
   }
+ }
 }
-
-// Distant alpine forest: InstancedMesh keeps hundreds of varied trees inexpensive on mobile.
-const scenery=[];
-const forestTrunkMat=mat(0x554331,.96), pineMats=[mat(0x294d3d,.94),mat(0x365d46,.94),mat(0x496b4d,.96),mat(0x6c7950,.98)];
-const treeCount=mobileLite?150:270;
-const treeDummy=new THREE.Object3D();
-const trunkGeo=new THREE.CylinderGeometry(.12,.24,2.8,7);
-const trunkInstances=new THREE.InstancedMesh(trunkGeo,forestTrunkMat,treeCount);
-const pineGeos=[new THREE.ConeGeometry(1.45,3.0,9),new THREE.ConeGeometry(1.18,2.6,9),new THREE.ConeGeometry(.88,2.25,9)];
-const pineInstances=pineGeos.map((geo,i)=>new THREE.InstancedMesh(geo,pineMats[i%pineMats.length],treeCount));
-const leafyGeo=new THREE.IcosahedronGeometry(1,2);
-const leafyInstances=new THREE.InstancedMesh(leafyGeo,pineMats[3],Math.floor(treeCount*.22));
-const forestData=[];
-for(let i=0;i<treeCount;i++){
-  const side=i%2?1:-1, z=-238+Math.random()*260, x=side*(76+Math.random()*22), h=.72+Math.random()*1.45, rot=(Math.random()-.5)*.45;
-  forestData.push({x,z,h,rot,side});
-  treeDummy.position.set(x,1.35*h,z);treeDummy.rotation.set(0,rot,0);treeDummy.scale.set(h,h,h);treeDummy.updateMatrix();trunkInstances.setMatrixAt(i,treeDummy.matrix);
-  for(let j=0;j<3;j++){treeDummy.position.set(x, (2.1+j*1.18)*h,z);treeDummy.rotation.set(0,rot+j*.7,0);treeDummy.scale.set(h*(1.0-j*.12),h*(1.0-j*.08),h*(1.0-j*.12));treeDummy.updateMatrix();pineInstances[j].setMatrixAt(i,treeDummy.matrix);}
-}
-trunkInstances.instanceMatrix.needsUpdate=true;scene.add(trunkInstances);pineInstances.forEach(m=>{m.instanceMatrix.needsUpdate=true;scene.add(m);});
-for(let i=0;i<leafyInstances.count;i++){const d=forestData[(i*4)%forestData.length];treeDummy.position.set(d.x+(Math.random()-.5)*4,2.6+d.h*1.6,d.z+(Math.random()-.5)*3);treeDummy.rotation.set(Math.random(),Math.random()*6,Math.random());treeDummy.scale.set(1.8+d.h,1.2+d.h,1.7+d.h);treeDummy.updateMatrix();leafyInstances.setMatrixAt(i,treeDummy.matrix);}
-leafyInstances.instanceMatrix.needsUpdate=true;scene.add(leafyInstances);
-// Rounded shoreline boulders, also instanced to avoid hundreds of draw calls.
-const rockGeo=new THREE.DodecahedronGeometry(1,1),rockMat=mat(0x77786a,.98),rockCount=mobileLite?35:65;
-const rocks=new THREE.InstancedMesh(rockGeo,rockMat,rockCount);
-for(let i=0;i<rockCount;i++){const side=i%2?1:-1;treeDummy.position.set(side*(69+Math.random()*11),.45,-230+Math.random()*250);treeDummy.rotation.set(Math.random()*.3,Math.random()*6,Math.random()*.3);const r=.5+Math.random()*1.5;treeDummy.scale.set(r,r*.58,r*1.35);treeDummy.updateMatrix();rocks.setMatrixAt(i,treeDummy.matrix);}
-rocks.instanceMatrix.needsUpdate=true;scene.add(rocks);
-// Small riverbank reeds in repeating clumps.
-const reeds=[];
-for(let i=0;i<70;i++){
-  const side=i%2?1:-1, g=new THREE.Group();
-  for(let k=0;k<4;k++){const blade=new THREE.Mesh(new THREE.ConeGeometry(.055,1.3+Math.random()*.7,5),mat(0x47734d));blade.position.set((Math.random()-.5)*.7,.65,Math.random()*.5);blade.rotation.z=(Math.random()-.5)*.35;g.add(blade);}
-  g.position.set(side*(68+Math.random()*5),-.05,-220+Math.random()*240);scene.add(g);reeds.push(g);
-}
-
-// Golden-hour procedural sky dome with layered FBM-like cloud bands and a warm sun.
-const sky = new THREE.Mesh(new THREE.SphereGeometry(520, 48, 28), new THREE.ShaderMaterial({
-  side:THREE.BackSide, depthWrite:false,
-  uniforms:{topColor:{value:new THREE.Color(0x6f9fb1)},horizonColor:{value:new THREE.Color(0xe5cda7)},sunColor:{value:new THREE.Color(0xffd49a)},sunDir:{value:new THREE.Vector3(-.48,.42,-.76).normalize()},uTime:{value:0}},
-  vertexShader:`varying vec3 vDir; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vDir=normalize(w.xyz-cameraPosition); gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader:`uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunColor; uniform vec3 sunDir; uniform float uTime; varying vec3 vDir; float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);} float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);} float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise(p);p=p*2.03+7.1;a*=.5;}return v;} void main(){vec3 d=normalize(vDir);float h=clamp(d.y*.5+.5,0.,1.);vec3 c=mix(horizonColor,topColor,smoothstep(.30,.94,h));vec2 cloudUV=vec2(atan(d.z,d.x)*1.35,d.y*5.0+uTime*.006);float clouds=fbm(cloudUV*2.2);float cloudMask=smoothstep(.56,.78,clouds)*smoothstep(.06,.32,d.y);c=mix(c,vec3(1.0,.88,.70),cloudMask*.32);float sunDot=max(dot(d,normalize(sunDir)),0.0);float disc=pow(sunDot,260.);float glow=pow(sunDot,10.);c+=sunColor*(disc*.95+glow*.24);gl_FragColor=vec4(c,1.0);}`
-})); scene.add(sky);
-const sunGlow = new THREE.Mesh(new THREE.SphereGeometry(4.8,24,16), new THREE.MeshBasicMaterial({color:0xffdfae,transparent:true,opacity:.24})); sunGlow.position.set(-105,55,-180); scene.add(sunGlow);
-// Long, softly sloped riverbanks add a more natural alpine channel silhouette.
-const bankSlopeMat=mat(0x66885d,1), distantForestMat=mat(0x355f4a,1);
-for(const side of [-1,1]){
-  const slopeGeo=new THREE.BufferGeometry();
-  const verts=new Float32Array([side*69,-.3,-390, side*91,2.0,-390, side*69,-.3,35, side*91,2.0,35]);
-  slopeGeo.setAttribute('position',new THREE.BufferAttribute(verts,3));slopeGeo.setIndex([0,2,1,1,2,3]);slopeGeo.computeVertexNormals();
-  const slope=new THREE.Mesh(slopeGeo,new THREE.MeshStandardMaterial({color:0x78956a,roughness:1,side:THREE.DoubleSide}));scene.add(slope);
-}
-// Race buoys and faint lane ropes provide scale and a professional regatta feel.
-const buoyMats=[mat(0x9e9b83,.72),mat(0xb18a5d,.72),mat(0x777d73,.72)];
-const buoys=[];
-for(let z=-205;z<8;z+=17){for(const side of [-1,1]){const buoy=new THREE.Group();const ball=new THREE.Mesh(new THREE.SphereGeometry(.16,12,8),buoyMats[(Math.floor(Math.abs(z)/17)+(side===1?1:0))%3]);ball.scale.y=.82;ball.position.y=-.12;buoy.add(ball);const stem=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.45,6),mat(0xf3eee0));stem.position.y=.18;buoy.add(stem);buoy.position.set(side*(18+Math.random()*5),-.08,z);scene.add(buoy);buoys.push(buoy);}}
-// Small alpine boathouse and lakeside chalets on the distant banks.
-function addChalet(x,z,scale=1){const g=new THREE.Group();const wall=new THREE.Mesh(new THREE.BoxGeometry(3.1*scale,2.1*scale,2.6*scale),mat(0xe1d2b4));wall.position.y=1.05*scale;g.add(wall);const roofGeo=new THREE.ConeGeometry(2.35*scale,1.5*scale,4);const roof=new THREE.Mesh(roofGeo,mat(0x75463a));roof.rotation.y=Math.PI/4;roof.position.y=2.8*scale;roof.scale.z=.8;g.add(roof);const door=new THREE.Mesh(new THREE.BoxGeometry(.55*scale,1.15*scale,.08),mat(0x594235));door.position.set(0,.58*scale,1.34*scale);g.add(door);g.position.set(x,0,z);scene.add(g);scenery.push(g);}
-addChalet(-74,-178,.9);addChalet(79,-205,1.1);addChalet(72,-145,.72);
-// Sparse lily pads and a distant weathered timber dock add quiet lakeside detail.
-const lilyMat=mat(0x526b43,.9);for(let i=0;i<34;i++){const side=i%2?1:-1;const pad=new THREE.Mesh(new THREE.CircleGeometry(.38+Math.random()*.34,12),lilyMat);pad.rotation.x=-Math.PI/2;pad.position.set(side*(61+Math.random()*8),-.39,-210+Math.random()*220);pad.rotation.z=Math.random()*Math.PI;scene.add(pad);}
-function addDock(x,z){const g=new THREE.Group(),wood=mat(0x766044,.92);const deck=new THREE.Mesh(new THREE.BoxGeometry(5.2,.22,1.5),wood);deck.position.y=.2;g.add(deck);for(const dx of [-2,2])for(const dz of [-.48,.48]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.10,.12,1.2,8),wood);post.position.set(dx,-.25,dz);g.add(post);}g.position.set(x,0,z);scene.add(g);scenery.push(g);}addDock(-68,-160);
-
-// Atmospheric bird silhouettes, animated gently above the valley.
-const birds=[];for(let i=0;i<7;i++){const b=new THREE.Group();const bm=new THREE.LineBasicMaterial({color:0x304b50,transparent:true,opacity:.62});const l1=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.42,0,0),new THREE.Vector3(0,.16,0)]),bm);const l2=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,.16,0),new THREE.Vector3(.42,0,0)]),bm);b.add(l1,l2);b.position.set(-55+i*18,18+Math.sin(i)*3,-105-i*16);scene.add(b);birds.push(b);}
-
-// Procedural carbon-fibre weave for the racing shell; generated locally, no image downloads.
-function makeWeaveTexture(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#dce5e3';g.fillRect(0,0,256,256);for(let y=0;y<256;y+=8)for(let x=0;x<256;x+=8){const v=((x/8+y/8)%2)?224:196;g.fillStyle=`rgb(${v},${v+5},${v+3})`;g.fillRect(x,y,7,7);g.fillStyle='rgba(255,255,255,.45)';g.fillRect(x,y,7,1);g.fillStyle='rgba(30,48,49,.18)';g.fillRect(x,y+7,7,1);}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,8);t.colorSpace=THREE.SRGBColorSpace;return t;}
-const shellWeave=makeWeaveTexture();
-const shellMaterial=new THREE.MeshPhysicalMaterial({color:0xe8eeeb,map:shellWeave,roughness:.24,metalness:.18,clearcoat:.9,clearcoatRoughness:.16});
-// Boat, viewed from the bow-facing rower side.
-const boat = new THREE.Group(); scene.add(boat);
-const hull = new THREE.Mesh(new THREE.CapsuleGeometry(.48,5.7,8,24),shellMaterial);
-hull.rotation.x=Math.PI/2; hull.scale.set(.64,.42,1.28); hull.position.y=.1; hull.castShadow=true; boat.add(hull);
-const cockpit = new THREE.Mesh(new THREE.BoxGeometry(.9,.12,3.3),mat(0x263e46)); cockpit.position.set(0,.43,0); boat.add(cockpit);
-const seat = new THREE.Mesh(new THREE.BoxGeometry(.75,.15,.75),mat(0x9a7651)); seat.position.set(0,.72,-.1); boat.add(seat);
-// Olympic-style single scull outriggers and oars.
-const riggers=[]; const oarPivots=[]; const oarBlades=[];
-for(const side of [-1,1]){
-  const rigger=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.55,8),mat(0x283c43,.45,.4));
-  rigger.rotation.z=Math.PI/2; rigger.position.set(side*.95,.63,.1); boat.add(rigger); riggers.push(rigger);
-  const pivot=new THREE.Group(); pivot.position.set(side*.7,.68,.15); boat.add(pivot);
-  const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,3.4,10),mat(0x202e33,.35,.2));
-  shaft.rotation.z=Math.PI/2; shaft.position.x=side*1.25; pivot.add(shaft);
-  const blade=new THREE.Mesh(new THREE.BoxGeometry(.65,.09,.32),mat(0xf3eee1,.5));
-  blade.position.set(side*2.85,0,0); pivot.add(blade); oarPivots.push(pivot); oarBlades.push(blade);
-}
+// Panoramic bridge glazing and bridge wings.
+shipBox(4.25,.95,4.0,glassMat,0,7.75,-8.6);
+shipBox(5.8,.18,4.5,hullWhite,0,8.25,-8.6);
+shipBox(.7,.9,3.4,hullWhite,-2.55,7.75,-8.6);shipBox(.7,.9,3.4,hullWhite,2.55,7.75,-8.6);
+// Twin funnels, red bands, mast and radar.
+for(const x of [-1.35,1.35]){const funnel=new THREE.Mesh(new THREE.CylinderGeometry(.62,.78,2.2,20),hullWhite);funnel.position.set(x,8.95,-5.5);boat.add(funnel);const band=new THREE.Mesh(new THREE.CylinderGeometry(.64,.78,.38,20),redMat);band.position.set(x,9.15,-5.5);boat.add(band);const cap=new THREE.Mesh(new THREE.CylinderGeometry(.42,.5,.22,20),darkMat);cap.position.set(x,10.08,-5.5);boat.add(cap);}
+const mast=new THREE.Mesh(new THREE.CylinderGeometry(.055,.08,3.0,8),railMat);mast.position.set(0,10.0,-9.5);boat.add(mast);
+const radar=new THREE.Mesh(new THREE.BoxGeometry(1.5,.12,.22),hullWhite);radar.position.set(0,11.2,-9.5);boat.add(radar);
+// Lifeboats in davits along the upper promenade.
+const lifeboatMat=mat(0xd98b35,.52,.05);
+for(const side of [-1,1])for(let i=0;i<4;i++){const z=4.2-i*2.6;const pod=new THREE.Mesh(new THREE.CapsuleGeometry(.32,.95,4,10),lifeboatMat);pod.rotation.x=Math.PI/2;pod.scale.set(1,.68,1);pod.position.set(side*3.28,5.0,z);boat.add(pod);const davit=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,1.15,7),railMat);davit.position.set(side*3.55,5.65,z);davit.rotation.z=side*.32;boat.add(davit);}
+// Pool and sun deck details aft of the bridge.
+const pool=shipBox(2.0,.13,3.4,mat(0x2e9ca9,.18,.18),0,7.0,2.0);pool.position.y=7.0;
+for(let i=0;i<6;i++){const lounger=shipBox(.62,.16,1.15,mat(i%2?0xe6e0d2:0x47788a,.75),-1.65+(i%3)*1.65,7.0,4.4+Math.floor(i/3)*1.35);lounger.rotation.y=(i%2?-.08:.08);}
+// Stern nameplate and subtle navigation lamps.
+shipBox(3.0,.55,.12,hullNavy,0,2.55,10.55);
+for(const side of [-1,1]){const lamp=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),new THREE.MeshBasicMaterial({color:side===1?0x36ff83:0xff3434}));lamp.position.set(side*3.4,4.15,7.8);boat.add(lamp);}
+const riggers=[],oarPivots=[],oarBlades=[];
 
 // Procedural athletic rower: singlet, shoulders, arms, forearms, legs, shoes and face.
-const rower = new THREE.Group(); boat.add(rower); rower.position.set(0,.72,-.15); rower.scale.set(1.13,1.12,1.0); rower.rotation.y=0; // athlete faces +Z toward the viewer; the scull advances toward the player while the shark approaches from the far/top end of the river
+const rower = new THREE.Group(); boat.add(rower); rower.position.set(0,7.08,7.0); rower.scale.set(.001,.001,.001); rower.visible=false; rower.rotation.y=0; // athlete faces +Z toward the viewer; the scull advances toward the player while the shark approaches from the far/top end of the river
 const skin=mat(0xc98e68), singlet=mat(0x173f69), shorts=mat(0x152b42), white=mat(0xf2f4ef), shoeMat=mat(0x202a31), hair=mat(0x3b3028);
 function capsuleBetween(parent,a,b,r,material){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(r,Math.max(.01,d.length()-r*2),4,8),material);mesh.position.copy(A.add(B).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());mesh.castShadow=true;parent.add(mesh);return mesh;}
 const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.78,6,16),singlet);torso.position.set(0,1.05,.05);torso.rotation.x=-.16;torso.castShadow=true;rower.add(torso);
@@ -193,18 +153,41 @@ for(const side of [-1,1]){
   const shoe=new THREE.Mesh(new THREE.BoxGeometry(.22,.12,.38),shoeMat);shoe.position.set(side*.28,.13,-1.24);rower.add(shoe);
 }
 
-// Great white shark is downriver, facing back toward the rower and camera.
+// LEVIATHAN: enormous deep-water creature with an organic segmented body, plated ridges,
+// swept horns, glowing eyes, a broad jaw and animated feelers. Kept as a single scene group
+// so the existing distance/chase gameplay continues to control its approach.
 const shark = new THREE.Group(); scene.add(shark); shark.rotation.y=Math.PI; shark.renderOrder=2;
-const sharkTop=mat(0x667984,.48), sharkBelly=mat(0xdce4e2,.65), sharkDark=mat(0x17252d,.5);
-const sharkBody=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),sharkTop);sharkBody.scale.set(.88,.72,3.15);sharkBody.castShadow=true;shark.add(sharkBody);
-const belly=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),sharkBelly);belly.scale.set(.75,.3,2.85);belly.position.y=-.35;shark.add(belly);
+const deepScale=new THREE.MeshStandardMaterial({color:0x183d45,roughness:.34,metalness:.18});
+const scaleLight=new THREE.MeshStandardMaterial({color:0x39716d,roughness:.38,metalness:.12});
+const scaleDark=new THREE.MeshStandardMaterial({color:0x10272e,roughness:.42,metalness:.16});
+const underside=new THREE.MeshStandardMaterial({color:0x8b9b88,roughness:.72});
+const biolume=new THREE.MeshStandardMaterial({color:0x7ff3d0,emissive:0x21c9a0,emissiveIntensity:1.7,roughness:.22});
+const eyeMat=new THREE.MeshStandardMaterial({color:0xffb34d,emissive:0xff5a13,emissiveIntensity:2.2,roughness:.18});
+const hornMat=new THREE.MeshStandardMaterial({color:0x24363a,roughness:.28,metalness:.22});
+const bodyCore=new THREE.Mesh(new THREE.SphereGeometry(1,48,32),deepScale);bodyCore.scale.set(2.15,1.55,5.9);bodyCore.position.z=.15;bodyCore.castShadow=true;shark.add(bodyCore);
+const belly=new THREE.Mesh(new THREE.SphereGeometry(1,40,24),underside);belly.scale.set(1.82,.82,5.25);belly.position.set(0,-.78,.25);shark.add(belly);
+// Raised armour plates along the spine.
+for(let i=0;i<11;i++){const z=-4.6+i*.92;const plate=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),i%2?scaleLight:scaleDark);plate.scale.set(.72,.38,.7);plate.position.set(0,1.28,z);plate.rotation.x=.18;shark.add(plate);}
+// Long swept crown horns and cheek spurs.
+function monsterHorn(parent,from,to,r1,r2,material){const A=new THREE.Vector3(...from),B=new THREE.Vector3(...to),d=B.clone().sub(A);const m=new THREE.Mesh(new THREE.ConeGeometry(r1,d.length(),12),material);m.position.copy(A.add(B).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());m.castShadow=true;parent.add(m);return m;}
+for(const side of [-1,1]){monsterHorn(shark,[side*1.0,1.1,-4.25],[side*1.75,2.7,-5.9],.52,.04,hornMat);monsterHorn(shark,[side*1.65,.25,-3.5],[side*2.55,.72,-4.55],.34,.02,scaleLight);}
+// Huge head, jaw hinge and mouth cavity at the forward end.
+const leviathanHead=new THREE.Mesh(new THREE.SphereGeometry(1,40,28),scaleLight);leviathanHead.scale.set(2.35,1.48,2.25);leviathanHead.position.set(0,.05,-5.25);leviathanHead.castShadow=true;shark.add(leviathanHead);
+const jaw=new THREE.Mesh(new THREE.SphereGeometry(1,36,22),scaleDark);jaw.scale.set(2.08,.62,1.75);jaw.position.set(0,-.92,-5.7);shark.add(jaw);
+const mouth=new THREE.Mesh(new THREE.SphereGeometry(1,32,20),new THREE.MeshStandardMaterial({color:0x090f14,roughness:.3}));mouth.scale.set(1.78,.38,.48);mouth.position.set(0,-.45,-6.92);shark.add(mouth);
+for(let side of [-1,1])for(let i=0;i<9;i++){const tooth=new THREE.Mesh(new THREE.ConeGeometry(.095,.42,8),new THREE.MeshStandardMaterial({color:0xe8e3cc,roughness:.32}));tooth.position.set(side*(.18+i*.18),-.27,-7.02);tooth.rotation.x=Math.PI;shark.add(tooth);}
+// Amber eyes, luminous gill slits and bioluminescent facial markings.
+for(const side of [-1,1]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.22,20,14),eyeMat);eye.position.set(side*1.92,.48,-6.15);shark.add(eye);const pupil=new THREE.Mesh(new THREE.SphereGeometry(.095,14,10),scaleDark);pupil.position.set(side*2.04,.49,-6.25);shark.add(pupil);for(let g=0;g<4;g++){const slit=new THREE.Mesh(new THREE.CapsuleGeometry(.045,.62,4,8),scaleDark);slit.position.set(side*(1.9+g*.06),-.12,-3.35+g*.34);slit.rotation.z=side*.22;shark.add(slit);}for(let j=0;j<5;j++){const glow=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),biolume);glow.position.set(side*(1.6+j*.07),-.42,-2.8+j*.62);shark.add(glow);}}
+// Broad pectoral fins and a powerful forked tail.
 function fin(points,material){const shape=new THREE.Shape();shape.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)shape.lineTo(points[i][0],points[i][1]);shape.closePath();const m=new THREE.Mesh(new THREE.ShapeGeometry(shape),material);m.castShadow=true;return m;}
-const dorsal=fin([[0,0],[.12,1.8],[.82,.05]],sharkTop);dorsal.rotation.y=Math.PI/2;dorsal.position.set(0,.56,-.1);shark.add(dorsal);
-const tailGroup=new THREE.Group();tailGroup.position.z=3.05;shark.add(tailGroup);const tailFin=fin([[0,0],[-.15,1.25],[-.58,1.75],[-.22,.1],[0,-1.25],[.52,-1.6],[.22,0]],sharkTop);tailFin.rotation.y=Math.PI/2;tailGroup.add(tailFin);
-for(const side of [-1,1]){const p=fin([[0,0],[.2,-.1],[1.55,-.85],[.75,-.7]],sharkTop);p.rotation.y=side===1?Math.PI/2:-Math.PI/2;p.position.set(side*.58,-.2,.5);shark.add(p);const eye=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),sharkDark);eye.position.set(side*.72,.15,-2.45);shark.add(eye);}
-const mouth=new THREE.Mesh(new THREE.SphereGeometry(.32,14,10),sharkDark);mouth.scale.set(1,.34,.42);mouth.position.set(0,-.06,-2.92);shark.add(mouth);
-// Teeth visible along the front lip.
-for(let i=0;i<7;i++){const tooth=new THREE.Mesh(new THREE.ConeGeometry(.055,.16,5),mat(0xf4f0df));tooth.rotation.x=Math.PI;tooth.position.set(-.24+i*.08,-.18,-3.02);shark.add(tooth);}
+for(const side of [-1,1]){const p=fin([[0,0],[.35,-.18],[2.8,-1.35],[2.25,-1.55],[.8,-.95]],deepScale);p.rotation.y=side*Math.PI/2;p.position.set(side*1.45,-.35,-1.5);shark.add(p);}
+const tailGroup=new THREE.Group();tailGroup.position.set(0,.1,5.4);shark.add(tailGroup);
+const tailStem=new THREE.Mesh(new THREE.CapsuleGeometry(.58,2.4,6,16),deepScale);tailStem.rotation.x=Math.PI/2;tailStem.position.z=1.1;tailGroup.add(tailStem);
+const tailUpper=fin([[0,0],[-.18,1.2],[-.65,3.2],[-.25,2.5],[0,.35],[.28,2.25],[.72,2.95],[.2,1.0]],scaleLight);tailUpper.rotation.y=Math.PI/2;tailUpper.position.z=2.1;tailGroup.add(tailUpper);
+// Four long feelers/tentacles under the head, built as curved tubes with independently animated bases.
+const tentacleGroups=[];
+for(let side of [-1,1])for(let n=0;n<2;n++){const g=new THREE.Group();g.position.set(side*(.9+n*.38),-.95,-5.9+n*.55);shark.add(g);const pts=[];for(let k=0;k<=12;k++){const u=k/12;pts.push(new THREE.Vector3(side*(.12+u*(1.25+n*.55)), -u*(1.4+n*.5)+Math.sin(u*Math.PI)*.3, -u*(2.2+n*.7)));}const curve=new THREE.CatmullRomCurve3(pts);const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,28,.16-n*.025,10,false),scaleDark);g.add(tube);for(let k=2;k<12;k+=2){const bead=new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),biolume);bead.position.copy(curve.getPoint(k/12));g.add(bead);}tentacleGroups.push({g,side,n});}
+const tailFin=tailUpper;
 
 // Animated foam wakes and surface glints around the scull and the approaching shark.
 const wakeFoam=[];const foamMat=new THREE.MeshBasicMaterial({color:0xe6fbf7,transparent:true,opacity:.48,depthWrite:false});
@@ -242,7 +225,7 @@ function endGame(won){
   $('rowButton').hidden=true;
   $('endEyebrow').textContent=won?'MISSION COMPLETE':'RACE OVER';
   $('endTitle').textContent=won?'YOU ESCAPED!':'THE SHARK CAUGHT YOU!';
-  $('endMessage').textContent=won?'You reached the finish line. Incredible rowing!':'The shark caught the boat. Take a breath and try again.';
+  $('endMessage').textContent=won?'You reached the finish line. Incredible rowing!':'The leviathan caught the cruise ship. Take a breath and try again.';
   $('resultTime').textContent=formatTime(elapsed);
   $('resultPower').textContent=Math.round(playerPower)+' W'+(powerIsEstimated?'*':'');
   $('resultDistance').textContent=Math.round(course)+' m';
@@ -383,10 +366,10 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.05,(now-
   // Row cycle: drive phase follows actual cadence. Athlete leans, arms pull and oars sweep in sync.
   const cadence=Math.max(0,currentSPM);if(mode==='playing'&&cadence>1)rowPhase+=dt*(cadence/60)*Math.PI*2+strokeImpulse*.035;else rowPhase+=dt*.25;
   const phase=(Math.sin(rowPhase-Math.PI/2)+1)/2;const rowingIntensity=mode==='playing'?Math.max(.08,Math.min(1,playerPower/190+strokeImpulse*.85)):0;
-  if(mode==='playing'&&phase>.88&&lastStrokePhase<=.88&&rowingIntensity>.16){spawnPuddle(-2.8,-.35);spawnPuddle(2.8,-.35);}lastStrokePhase=phase;
+  if(mode==='playing'&&phase>.88&&lastStrokePhase<=.88&&rowingIntensity>.16){spawnPuddle(-4.0,8.0);spawnPuddle(4.0,8.0);}lastStrokePhase=phase;
   puddleRings.forEach((r)=>{r.userData.age+=dt;r.position.z+=flow*.7;const p=Math.min(1,r.userData.age/r.userData.life);r.scale.setScalar(.22+p*1.55);r.material.opacity=(1-p)*.38*rowingIntensity;});
   for(let i=puddleRings.length-1;i>=0;i--){if(puddleRings[i].userData.age>=puddleRings[i].userData.life){const r=puddleRings.splice(i,1)[0];scene.remove(r);r.geometry.dispose();r.material.dispose();}}
-  boat.position.y=Math.sin(t*2.2)*.045;boat.rotation.z=Math.sin(t*1.2)*.012;
+  boat.position.y=Math.sin(t*1.1)*.075;boat.rotation.z=Math.sin(t*.55)*.004;boat.rotation.x=Math.sin(t*.7)*.002;
   rower.rotation.x=-.12+phase*.40*rowingIntensity;rower.rotation.z=Math.sin(rowPhase*.5)*.018*rowingIntensity;rower.position.z=-.15+phase*.14*rowingIntensity;
   armGroups.forEach(({shoulder,elbow,side})=>{shoulder.rotation.x=-.12+phase*.82*rowingIntensity;shoulder.rotation.y=side*.06;elbow.rotation.x=.12-phase*1.0*rowingIntensity;});
   oarPivots.forEach((o,i)=>{const side=i===0?-1:1;o.rotation.z=side*(.12+phase*(.34+strokeImpulse*.12)*rowingIntensity);o.rotation.x=Math.sin(rowPhase)*(.08+strokeImpulse*.035);});
@@ -397,7 +380,7 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.05,(now-
   waterMat.uniforms.uTime.value=t;waterMat.uniforms.uSpeed.value=boatSpeed;sky.material.uniforms.uTime.value=t;
   buoys.forEach(b=>{b.position.z-=flow*.92;if(b.position.z<-215)b.position.z=12+Math.random()*18;b.position.y=-.08+Math.sin(t*2.1+b.position.x)*.055;});
   birds.forEach((b,i)=>{b.position.x+=Math.sin(t*.24+i)*.002;b.position.y+=Math.sin(t*1.4+i)*.035;});
-  wakeFoam.forEach((f,i)=>{f.position.z-=flow*1.35;if(f.position.z<-12){f.position.z=2+Math.random()*5;f.position.x=(Math.random()-.5)*2.4;}f.position.x+=Math.sin(t*2+i)*.001;f.scale.setScalar(.65+Math.sin(t*3+i)*.2);});
+  wakeFoam.forEach((f,i)=>{f.position.z-=flow*1.05;if(f.position.z<-12){f.position.z=5+Math.random()*12;f.position.x=(Math.random()-.5)*7.0;}f.position.x+=Math.sin(t*2+i)*.001;f.scale.setScalar(.65+Math.sin(t*3+i)*.2);});
   sharkWake.forEach((r,i)=>{r.position.z=shark.position.z+Math.cos(t*1.1+i*.5)*.9;r.scale.setScalar(.7+Math.sin(t*2+i*.35)*.12);r.material.opacity=.11+Math.max(0,(36-gap)/36)*.13;});
   currentStreaks.forEach((line,i)=>{line.position.z-=flow*.55;if(line.position.z<-220)line.position.z=10+Math.random()*20;line.position.x+=Math.sin(t*.5+i)*.002;});
   river.position.z=-190+Math.sin(t*.25)*.35;
@@ -406,10 +389,10 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.05,(now-
   // A wider Z range makes the approach clearly visible from the top of the screen.
   const sharkZ = -7 - Math.min(40, Math.max(0, gap));
   shark.position.set(0, .02 + Math.sin(t * 2.1) * .10, sharkZ);
-  const sharkScale = 1.0 + Math.max(0, (20 - gap) / 20) * .9;
+  const sharkScale = 2.25 + Math.max(0, (20 - gap) / 20) * 1.15;
   shark.scale.setScalar(sharkScale);
-  shark.rotation.y=Math.PI+Math.sin(t*.7)*.035;tailGroup.rotation.y=Math.sin(t*3.4)*.28;
-  camera.position.x+=(boat.position.x*.18-camera.position.x)*.045;camera.position.y=7.8+Math.sin(t*1.8)*.035+Math.sin(rowPhase)*.055*rowingIntensity;camera.position.z=22.5+Math.sin(rowPhase)*.075*rowingIntensity;camera.lookAt(0,1.9,-39);camera.fov=50-Math.min(2,(36-gap)*.035);camera.updateProjectionMatrix();
+  shark.rotation.y=Math.PI+Math.sin(t*.7)*.035;tailGroup.rotation.y=Math.sin(t*1.7)*.32;tailGroup.rotation.x=Math.sin(t*1.1)*.08;tentacleGroups.forEach(({g,side,n},i)=>{g.rotation.x=Math.sin(t*1.8+i*.8)*.22;g.rotation.z=side*(Math.sin(t*1.35+i)*.16);});
+  camera.position.x+=(boat.position.x*.18-camera.position.x)*.045;camera.position.y=16.0+Math.sin(t*1.8)*.06;camera.position.z=38.0+Math.sin(rowPhase)*.08;camera.lookAt(0,5.2,-18);camera.fov=58-Math.min(2,(36-gap)*.035);camera.updateProjectionMatrix();
   renderer.render(scene,camera);
 }
 requestAnimationFrame(animate);
